@@ -6,6 +6,9 @@ on:
   # spend CI capacity or perform Windows trial-and-error on ordinary pushes.
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-2022
@@ -81,8 +84,18 @@ jobs:
           ) -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) { throw "Uninstaller exited with $($uninstall.ExitCode)" }
           if (Test-Path $installDir) { throw "Install directory remains after uninstall" }
-      - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: nimculus-windows-x64
-          path: dist/windows/
+      # Artifact uploads are banned (owner order 2026-12-21). The package is
+      # delivered as a draft release asset instead; publish or delete the
+      # draft when it has been picked up.
+      - name: Deliver Windows package as a draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "windows-0.1.0-x64-$env:GITHUB_RUN_ID"
+          $assets = @(Get-ChildItem "dist/windows" -Recurse -File | ForEach-Object { $_.FullName })
+          if ($assets.Count -eq 0) { throw "No Windows package files to deliver" }
+          gh release create $tag --draft --target $env:GITHUB_SHA `
+            --title "Nimculus 0.1.0 Windows x64 (run $env:GITHUB_RUN_ID)" `
+            --notes "Windows package from workflow run $env:GITHUB_RUN_ID. Draft: publish or delete after pickup." `
+            @assets

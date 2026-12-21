@@ -10,7 +10,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   notarized-arm64:
@@ -89,12 +89,19 @@ jobs:
           NIMCULUS_REQUIRE_NOTARIZATION: "1"
         run: bash scripts/verify_macos_package.sh
 
-      - name: Upload notarized artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: nimculus-macos-${{ inputs.version }}-arm64
-          path: ${{ runner.temp }}/nimculus-release/Nimculus-${{ inputs.version }}-arm64.*
-          if-no-files-found: error
+      # Artifact uploads are banned (owner order 2026-12-21). The notarized
+      # package is delivered as a draft release asset instead; publish or
+      # delete the draft when it has been picked up.
+      - name: Deliver notarized package as a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="macos-${{ inputs.version }}-arm64-${GITHUB_RUN_ID}"
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "Nimculus ${{ inputs.version }} macOS arm64 (run ${GITHUB_RUN_ID})" \
+            --notes "Notarized macOS package from workflow run ${GITHUB_RUN_ID}. Draft: publish or delete after pickup." \
+            "${RUNNER_TEMP}/nimculus-release/Nimculus-${{ inputs.version }}-arm64."*
 
       - name: Remove signing material
         if: always()
